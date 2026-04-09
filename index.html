@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wort-Duell Online</title>
+
+  <!-- Firebase (COMPAT – einfacher) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <style>
+    :root{
+      --bg:#0f172a;
+      --card:#1e293b;
+      --accent:#22c55e;
+      --danger:#ef4444;
+      --text:#e2e8f0;
+    }
+
+    body{
+      margin:0;
+      font-family: system-ui, Arial;
+      background:linear-gradient(135deg,#0f172a,#020617);
+      color:var(--text);
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      height:100vh;
+    }
+
+    .box{
+      width:100%;
+      max-width:420px;
+      background:var(--card);
+      border-radius:20px;
+      padding:25px;
+      box-shadow:0 20px 60px rgba(0,0,0,0.6);
+    }
+
+    h1{
+      text-align:center;
+      margin-bottom:20px;
+      color:var(--accent);
+    }
+
+    input, button{
+      width:100%;
+      padding:14px;
+      margin:6px 0;
+      border:none;
+      border-radius:12px;
+      font-size:15px;
+    }
+
+    input{
+      background:#334155;
+      color:white;
+    }
+
+    button{
+      cursor:pointer;
+      font-weight:600;
+      transition:0.2s;
+    }
+
+    button:hover{ transform:scale(1.03); }
+
+    .primary{ background:var(--accent); color:black; }
+    .danger{ background:var(--danger); }
+
+    #chat{
+      background:#020617;
+      border-radius:12px;
+      padding:10px;
+      max-height:200px;
+      overflow-y:auto;
+      margin:10px 0;
+    }
+
+    .msg{
+      padding:8px;
+      margin:6px 0;
+      border-radius:8px;
+      background:#1e293b;
+    }
+
+    .code{
+      font-size:22px;
+      text-align:center;
+      margin:10px 0;
+      letter-spacing:3px;
+      font-weight:bold;
+    }
+
+  </style>
+</head>
+<body>
+<div class="box">
+  <h1>🎮 Wort-Duell</h1>
+
+  <div id="home">
+    <button class="primary" onclick="createGame()">Spiel erstellen</button>
+    <input id="code" placeholder="Code eingeben">
+    <button onclick="joinGame()">Beitreten</button>
+  </div>
+
+  <div id="game" style="display:none">
+    <h2 id="role"></h2>
+    <div class="code" id="codeDisplay"></div>
+
+    <div id="chat"></div>
+
+    <input id="input" placeholder="Frage stellen...">
+    <button class="primary" onclick="sendQuestion()">Senden</button>
+
+    <button class="primary" onclick="answer('ja')">JA</button>
+    <button class="danger" onclick="answer('nein')">NEIN</button>
+  </div>
+</div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyBzP-iVpOqgIzdfx0OO9dUdd-mPaE2vQaQ",
+  authDomain: "spiel-c7b12.firebaseapp.com",
+  databaseURL: "https://spiel-c7b12-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "spiel-c7b12",
+  storageBucket: "spiel-c7b12.appspot.com",
+  messagingSenderId: "662182056254",
+  appId: "1:662182056254:web:9f39bb39ad9f6363535c6f"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+let gameRef, role, code;
+
+function genCode(){ return Math.random().toString(36).substring(2,8).toUpperCase(); }
+
+function createGame(){
+  code = genCode();
+  role = "Denker";
+  gameRef = db.ref("games/"+code);
+
+  gameRef.set({status:"waiting",questions:[]});
+
+  startListening();
+  showGame();
+}
+
+function joinGame(){
+  code = document.getElementById("code").value.toUpperCase();
+  role = "Rater";
+  gameRef = db.ref("games/"+code);
+
+  gameRef.update({status:"playing"});
+
+  startListening();
+  showGame();
+}
+
+function startListening(){
+  gameRef.on("value", snap => {
+    const game = snap.val();
+    if(!game) return;
+
+    document.getElementById("chat").innerHTML = (game.questions||[])
+      .map(q => `<div class='msg'>❓ ${q.text}<br>➡️ ${q.answer||"..."}</div>`).join("");
+  });
+}
+
+function sendQuestion(){
+  if(role!=="Rater") return;
+
+  const text = document.getElementById("input").value;
+
+  gameRef.child("questions").once("value", snap => {
+    const arr = snap.val() || [];
+    arr.push({text});
+    gameRef.update({questions:arr});
+  });
+
+  document.getElementById("input").value="";
+}
+
+function answer(a){
+  if(role!=="Denker") return;
+
+  gameRef.child("questions").once("value", snap => {
+    const arr = snap.val();
+    if(!arr || arr.length===0) return;
+
+    arr[arr.length-1].answer = a;
+    gameRef.update({questions:arr});
+  });
+}
+
+function showGame(){
+  document.getElementById("home").style.display="none";
+  document.getElementById("game").style.display="block";
+  document.getElementById("role").innerText = role;
+  document.getElementById("codeDisplay").innerText = code;
+}
+</script>
+</body>
+</html>
